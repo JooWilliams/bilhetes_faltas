@@ -32,17 +32,41 @@ print(f"Usando o arquivo: {caminho_planilha}")
 
 # Leitura da planilha
 try:
-    df = pd.read_excel(caminho_planilha)
+    df = pd.read_excel(caminho_planilha, engine="openpyxl")
     print("Planilha carregada com sucesso!")
 except Exception as e:
     print(f"ERRO ao ler a planilha: {e}")
     exit()
+    
+# Verificação de datas inválidas
+datas_invalidas = []
+for idx, data in enumerate(df["Data"]):
+    try:
+        df.at[idx, "Data"] = pd.to_datetime(data, dayfirst=True, errors="raise")
+    except Exception as e:
+        datas_invalidas.append((idx, data, str(e)))
+
+# Remover linhas com datas inválidas
+if datas_invalidas:
+    print("Foram encontradas datas inválidas nas seguintes linhas:")
+    for idx, valor, erro in datas_invalidas:
+        print(f"  - Linha {idx+2} (valor: '{valor}') -> ERRO: {erro}")
+    df = df.drop(index=[idx for idx, _, _ in datas_invalidas])
+    print(f"{len(datas_invalidas)} linha(s) removida(s) devido a erro de data.")
+
 
 def format_data(row):
+    try:
+        data = pd.to_datetime(row["Data"], dayfirst=True, errors="coerce")
+    except:
+        data = None
+
+    data_formatada = data.strftime('%d/%m/%Y') if pd.notnull(data) else "DATA INVÁLIDA"
+
     return {
         "paciente": row["Paciente"],
         "convenio": row["Convênio"],
-        "data": row["Data"].strftime('%d/%m/%Y'),
+        "data": data_formatada,
         "motivo": row["Motivo da falta"]
     }
 
@@ -75,6 +99,7 @@ class BilhetePDF(FPDF):
         f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
         f"sessão(ões) de {dados['data']} (motivo da falta: {dados['motivo']})."
         )
+        
         self.write(5, texto_principal)
         
         self.set_font("Times", "B", 11)
@@ -170,6 +195,7 @@ class BilhetePDF(FPDF):
         f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
         f"sessão(ões) de {dados['data']}. (motivo da falta: {dados['motivo']}). "
         )
+
         self.write(5, texto_principal)
 
         self.set_font("Times", "B", 11)
@@ -213,19 +239,19 @@ class BilhetePDF(FPDF):
         while current_x < x2:
             line_end = min(current_x + 2, x2)
             self.line(current_x, y1, line_end, y1)
-            current_x += 4
+            current_x += 4;
 
-# Pegar a primeira data da planilha (coluna "Data")
+    # Pegar a primeira data da planilha (coluna "Data")
 primeira_data_str = df["Data"].iloc[0]
 
-# Converter para objeto datetime (se ainda não for)
+    # Converter para objeto datetime (se ainda não for)
 if isinstance(primeira_data_str, str):
     primeira_data = pd.to_datetime(primeira_data_str, dayfirst=True)
 else:
     primeira_data = primeira_data_str
 
-# Formatação da data
-timestamp = primeira_data.strftime("%d-%m-%y")
+    # Formatação da data
+timestamp = primeira_data.strftime("%d-%m-%Y")
 nome_arquivo = f"bilhetes_faltas_{timestamp}.pdf"
 caminho_saida = os.path.join(pasta_saida, nome_arquivo)
 
