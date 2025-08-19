@@ -24,7 +24,7 @@ arquivos_xlsx = [f for f in os.listdir(pasta_planilhas) if f.lower().endswith('.
 
 if not arquivos_xlsx:
     print(f"ERRO: Nenhum arquivo .xlsx encontrado na pasta '{pasta_planilhas}'")
-    exit()
+    raise SystemExit(1)
 
 # Pega o primeiro arquivo encontrado
 caminho_planilha = os.path.join(pasta_planilhas, arquivos_xlsx[0])
@@ -36,8 +36,8 @@ try:
     print("Planilha carregada com sucesso!")
 except Exception as e:
     print(f"ERRO ao ler a planilha: {e}")
-    exit()
-    
+    raise SystemExit(1)
+
 # Verificação de datas inválidas
 datas_invalidas = []
 for idx, data in enumerate(df["Data"]):
@@ -51,14 +51,22 @@ if datas_invalidas:
     print("Foram encontradas datas inválidas nas seguintes linhas:")
     for idx, valor, erro in datas_invalidas:
         print(f"  - Linha {idx+2} (valor: '{valor}') -> ERRO: {erro}")
-    df = df.drop(index=[idx for idx, _, _ in datas_invalidas])
+    df = df.drop(index=[idx for idx, _, _ in datas_invalidas]).reset_index(drop=True)
     print(f"{len(datas_invalidas)} linha(s) removida(s) devido a erro de data.")
+
+# Se 'Convênio' tiver nulos, preencher com string vazia para evitar erros nas buscas
+if "Convênio" in df.columns:
+    df["Convênio"] = df["Convênio"].fillna("")
+
+if df.empty:
+    print("ERRO: Após remover datas inválidas, não há registros para processar.")
+    raise SystemExit(1)
 
 
 def format_data(row):
     try:
         data = pd.to_datetime(row["Data"], dayfirst=True, errors="coerce")
-    except:
+    except Exception:
         data = None
 
     data_formatada = data.strftime('%d/%m/%Y') if pd.notnull(data) else "DATA INVÁLIDA"
@@ -75,11 +83,11 @@ class BilhetePDF(FPDF):
     def __init__(self):
         super().__init__()
         self.set_margins(20, 15, 20)  # Margens: esquerda, topo, direita
-    
-    def header(self): 
+
+    def header(self):
         pass
-    
-    def footer(self): 
+
+    def footer(self):
         pass
 
     def bilhete_bradesco(self, dados):
@@ -87,94 +95,94 @@ class BilhetePDF(FPDF):
         self.set_font("Times", "B", 12)
         self.cell(0, 8, dados['paciente'], ln=True, align='L')
         self.ln(2)
-        
+
         # Convênio
         self.set_font("Times", "", 11)
         self.cell(0, 6, "BRADESCO SAÚDE", ln=True, align='L')
         self.ln(3)
-        
+
         # Texto principal
         self.set_font("Times", "", 11)
         texto_principal = (
-        f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
-        f"sessão(ões) de {dados['data']} (motivo da falta: {dados['motivo']})."
+            f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
+            f"sessão(ões) de {dados['data']} (motivo da falta: {dados['motivo']})."
         )
-        
+
         self.write(5, texto_principal)
-        
+
         self.set_font("Times", "B", 11)
         self.write(5, " Senhor(a) recepcionista, ")
-        
+
         self.set_font("Times", "", 11)
         self.write(5, "favor gerar o")
-        
+
         self.set_font("Times", "B", 11)
-        self.write(5, " token ") 
-        
+        self.write(5, " token ")
+
         self.set_font("Times", "", 11)
         self.write(5, "e colher a ")
-        
+
         self.set_font("Times", "B", 11)
-        self.write(5, "assinatura") 
-        
+        self.write(5, "assinatura")
+
         self.set_font("Times", "", 11)
-        self.write(5," relativa à falta na próxima sessão.")
+        self.write(5, " relativa à falta na próxima sessão.")
         self.ln(10)
-        
+
         # Linha separadora pontilhada
         self.draw_dotted_line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(6)
-        
+
         self.set_font("Times", "B", 11)
         self.cell(27, 6, "Token gerado?", align='L')
-        
+
         self.set_font("Times", "", 11)
         self.cell(8, 6, "Sim", align='L')
         self.cell(8, 6, "(   )", align='L')
         self.cell(8, 6, "Não", align='L')
         self.cell(8, 6, "(   )", align='L')
         self.ln(8)
-        
+
         self.write(6, "Motivo (apenas se a resposta anterior for não):   ")
-        
+
         x_inicio = self.get_x()
         y = self.get_y()
-        
+
         self.line(x_inicio, y + 5, x_inicio + 95, y + 5)
         self.ln(13)
-        
+
         # linhas para motivo
         self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(8)
         self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(8)
-        
+
         # --------------
         self.draw_dotted_line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(6)
-        
+
         self.set_font("Times", "B", 11)
         self.cell(27, 6, "Falta assinada?", align='L')
-        
-        self.set_font("Times", "",11)
+
+        self.set_font("Times", "", 11)
         self.cell(8, 6, "Sim", align='L')
         self.cell(8, 6, "(   )", align='L')
         self.cell(8, 6, "Não", align='L')
         self.cell(8, 6, "(   )", align='L')
         self.ln(8)
-        
+
         self.write(6, "Motivo (apenas se a resposta anterior for não):   ")
-        
+
         x_inicio = self.get_x()
         y = self.get_y()
-        
+
         self.line(x_inicio, y + 5, x_inicio + 95, y + 5)
         self.ln(13)
-        
+
         # Primeira linha para motivo da falta assinada
         self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(8)
-        
+
         # Segunda linha para motivo da falta assinada
         self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(10)
@@ -183,17 +191,17 @@ class BilhetePDF(FPDF):
         self.set_font("Times", "B", 11)
         self.cell(0, 6, dados['paciente'], ln=True, align='L')
         self.ln(1)
-        
+
         # Convênio
         self.set_font("Times", "", 11)
         self.cell(0, 6, dados['convenio'], ln=True, align='L')
         self.ln(2)
-        
+
         # Texto inicial
         self.set_font("Times", "", 11)
         texto_principal = (
-        f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
-        f"sessão(ões) de {dados['data']}. (motivo da falta: {dados['motivo']}). "
+            f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
+            f"sessão(ões) de {dados['data']}. (motivo da falta: {dados['motivo']}). "
         )
 
         self.write(5, texto_principal)
@@ -205,30 +213,29 @@ class BilhetePDF(FPDF):
         self.write(5, ", favor colher a assinatura relativa à falta na próxima sessão.")
         self.ln(10)  # pula uma linha ao final
 
-        
         # ----------------
         self.draw_dotted_line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(4)
-        
+
         self.set_font("Times", "B", 11)
         self.cell(27, 5, "Falta assinada?", align='L')
-        
+
         self.set_font("Times", "", 11)
         self.cell(8, 5, "Sim", align='L')
         self.cell(8, 5, "(   )", align='L')
         self.cell(8, 5, "Não", align='L')
         self.cell(8, 5, "(   )", align='L')
         self.ln(8)
-        
+
         self.cell(0, 5, "Motivo (apenas se a resposta anterior for não):", ln=True)
         self.ln(6)
-        
+
         # Linha para motivo
         self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
         self.ln(8)
-        
+
         # Linhas para assinatura
-        for i in range(3):
+        for _ in range(3):
             self.line(self.get_x(), self.get_y(), self.get_x() + 170, self.get_y())
             self.ln(8)
 
@@ -239,63 +246,81 @@ class BilhetePDF(FPDF):
         while current_x < x2:
             line_end = min(current_x + 2, x2)
             self.line(current_x, y1, line_end, y1)
-            current_x += 4;
+            current_x += 4
 
-    # Pegar a primeira data da planilha (coluna "Data")
-primeira_data_str = df["Data"].iloc[0]
+# Pegar a primeira data da planilha (coluna "Data") para compor o nome do arquivo
+primeira_data_valida = pd.to_datetime(df["Data"].iloc[0], dayfirst=True, errors="coerce")
+if pd.isna(primeira_data_valida):
+    primeira_data_valida = datetime.now()
 
-    # Converter para objeto datetime (se ainda não for)
-if isinstance(primeira_data_str, str):
-    primeira_data = pd.to_datetime(primeira_data_str, dayfirst=True)
-else:
-    primeira_data = primeira_data_str
-
-    # Formatação da data
-timestamp = primeira_data.strftime("%d-%m-%Y")
-nome_arquivo = f"bilhetes_faltas_{timestamp}.pdf"
+# Formatação da data
+timestamp = primeira_data_valida.strftime("%d-%m-%Y")
+nome_arquivo = f"Faltas_{timestamp}.pdf"
 caminho_saida = os.path.join(pasta_saida, nome_arquivo)
 
 # Gerar PDF
 pdf = BilhetePDF()
 pdf.set_auto_page_break(auto=False)
 
-# ---- Bradesco: 2 por página (formatação especial)
-df_bradesco = df[df["Convênio"].str.upper().str.contains("BRADESCO")]
+# ---- Separar Bradesco e Outros
+mask_bradesco = df["Convênio"].astype(str).str.upper().str.contains("BRADESCO", na=False)
+df_bradesco = df[mask_bradesco]
+outros_df = df[~mask_bradesco]
+
 bradesco_linhas = [format_data(row) for _, row in df_bradesco.iterrows()]
+outros_linhas = [format_data(row) for _, row in outros_df.iterrows()]
+
 print(f"Gerando {len(bradesco_linhas)} bilhetes do Bradesco...")
+print(f"Gerando {len(outros_linhas)} bilhetes de outros convênios (antes de preencher páginas do Bradesco)...")
+
+# ---- Bradesco: 2 por página. Se sobrar 1 espaço na última página, preencher com 'outros' quando disponível
+outros_idx = 0  # apontador do próximo 'outro' disponível para uso
+preenchidos_em_bradesco = 0
 
 for i in range(0, len(bradesco_linhas), 2):
     pdf.add_page()
-    
-    for j in range(2):
-        if i + j < len(bradesco_linhas):
-            y_position = 20 + j * 140  # Posição Y para cada bilhete (espaçamento de 140 para mais espaço)
-            pdf.set_y(y_position)
-            pdf.bilhete_bradesco(bradesco_linhas[i + j])
 
-# ---- Outros convênios: 3 por página
-outros_df = df[~df["Convênio"].str.upper().str.contains("BRADESCO")]
-outros_linhas = [format_data(row) for _, row in outros_df.iterrows()]
-print(f"Gerando {len(outros_linhas)} bilhetes de outros convênios...")
+    # Slot 1 da página (sempre existe aqui)
+    pdf.set_y(20)
+    pdf.bilhete_bradesco(bradesco_linhas[i])
 
-for i in range(0, len(outros_linhas), 3):
+    # Slot 2 da página
+    if i + 1 < len(bradesco_linhas):
+        # Ainda há Bradesco para o segundo slot
+        pdf.set_y(20 + 140)
+        pdf.bilhete_bradesco(bradesco_linhas[i + 1])
+    else:
+        # Faltou Bradesco para completar a página -> tentar preencher com 'outros'
+        if outros_idx < len(outros_linhas):
+            pdf.set_y(20 + 140)
+            pdf.bilhete_padrao(outros_linhas[outros_idx])
+            outros_idx += 1
+            preenchidos_em_bradesco += 1
+
+if preenchidos_em_bradesco:
+    print(f"Usados {preenchidos_em_bradesco} bilhete(s) de outros convênios para completar página(s) do Bradesco.")
+
+# ---- Restante dos 'outros': 3 por página
+restantes_outros = outros_linhas[outros_idx:]
+print(f"Restaram {len(restantes_outros)} bilhete(s) de outros convênios para paginar em 3 por página.")
+
+for i in range(0, len(restantes_outros), 3):
     pdf.add_page()
-    
     for j in range(3):
-        if i + j < len(outros_linhas):
+        if i + j < len(restantes_outros):
             y_position = 15 + j * 95  # Posição Y para cada bilhete (espaçamento de 95)
             pdf.set_y(y_position)
-            pdf.bilhete_padrao(outros_linhas[i + j])
+            pdf.bilhete_padrao(restantes_outros[i + j])
 
 # Salvar
 try:
     pdf.output(caminho_saida)
-    print(f"PDF gerado com sucesso!")
+    print("PDF gerado com sucesso!")
     print(f"Arquivo salvo em: {caminho_saida}")
     print(f"Total de bilhetes gerados: {len(bradesco_linhas) + len(outros_linhas)}")
 except Exception as e:
     print(f"ERRO ao salvar o PDF: {e}")
-    
+
 # Mostra uma janela com mensagem de arquivo salvo
 root = tk.Tk()
 root.withdraw()
