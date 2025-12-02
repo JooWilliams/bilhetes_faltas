@@ -40,9 +40,9 @@ except Exception as e:
 
 # Verificação de datas inválidas
 datas_invalidas = []
-for idx, data in enumerate(df["Data"]):
+for idx, data in enumerate(df["Última Falta"]):
     try:
-        df.at[idx, "Data"] = pd.to_datetime(data, dayfirst=True, errors="raise")
+        df.at[idx, "Última Falta"] = pd.to_datetime(data, dayfirst=True, errors="raise")
     except Exception as e:
         datas_invalidas.append((idx, data, str(e)))
 
@@ -55,8 +55,8 @@ if datas_invalidas:
     print(f"{len(datas_invalidas)} linha(s) removida(s) devido a erro de data.")
 
 # Se 'Convênio' tiver nulos, preencher com string vazia para evitar erros nas buscas
-if "Convênio" in df.columns:
-    df["Convênio"] = df["Convênio"].fillna("")
+if "Plano" in df.columns:
+    df["Plano"] = df["Plano"].fillna("")
 
 if df.empty:
     print("ERRO: Após remover datas inválidas, não há registros para processar.")
@@ -65,17 +65,17 @@ if df.empty:
 
 def format_data(row):
     try:
-        data = pd.to_datetime(row["Data"], dayfirst=True, errors="coerce")
+        data = pd.to_datetime(row["Última Falta"], dayfirst=True, errors="coerce")
     except Exception:
         data = None
 
     data_formatada = data.strftime('%d/%m/%Y') if pd.notnull(data) else "DATA INVÁLIDA"
 
     return {
-        "paciente": row["Paciente"],
-        "convenio": row["Convênio"],
+        "paciente": row["Nome Paciente"],
+        "convenio": row["Plano"],
         "data": data_formatada,
-        "motivo": row["Motivo da falta"]
+        "motivo": row["Status Elegibilidade"]
     }
 
 # Classe para gerar o PDF com layout específico
@@ -104,8 +104,8 @@ class BilhetePDF(FPDF):
         # Texto principal
         self.set_font("Times", "", 11)
         texto_principal = (
-            f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
-            f"sessão(ões) de {dados['data']} (motivo da falta: {dados['motivo']})."
+            f"De acordo com os registros do Hipo Saúde, o paciente não compareceu à(s) "
+            f"sessão(ões) de {dados['data']} (Status elegibilidade: {dados['motivo']})."
         )
 
         self.write(5, texto_principal)
@@ -200,8 +200,8 @@ class BilhetePDF(FPDF):
         # Texto inicial
         self.set_font("Times", "", 11)
         texto_principal = (
-            f"De acordo com os registros do MedTherapy, o paciente não compareceu à(s) "
-            f"sessão(ões) de {dados['data']}. (motivo da falta: {dados['motivo']}). "
+            f"De acordo com os registros do Hipo Saúde, o paciente não compareceu à(s) "
+            f"sessão(ões) de {dados['data']}. (Status elegibilidade: {dados['motivo']}). "
         )
 
         self.write(5, texto_principal)
@@ -249,7 +249,7 @@ class BilhetePDF(FPDF):
             current_x += 4
 
 # Pegar a primeira data da planilha (coluna "Data") para compor o nome do arquivo
-primeira_data_valida = pd.to_datetime(df["Data"].iloc[0], dayfirst=True, errors="coerce")
+primeira_data_valida = pd.to_datetime(df["Última Falta"].iloc[0], dayfirst=True, errors="coerce")
 if pd.isna(primeira_data_valida):
     primeira_data_valida = datetime.now()
 
@@ -263,7 +263,7 @@ pdf = BilhetePDF()
 pdf.set_auto_page_break(auto=False)
 
 # ---- Separar Bradesco e Outros
-mask_bradesco = df["Convênio"].astype(str).str.upper().str.contains("BRADESCO", na=False)
+mask_bradesco = df["Plano"].astype(str).str.upper().str.contains("BRADESCO", na=False)
 df_bradesco = df[mask_bradesco]
 outros_df = df[~mask_bradesco]
 
